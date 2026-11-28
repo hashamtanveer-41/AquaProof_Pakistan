@@ -69,6 +69,7 @@ Never commit secrets. `.env` is git-ignored; set every secret in the Supabase/Re
 2. Fill the environment values Render prompts for (the ones marked `sync:false`):
    - `DATABASE_URL` — the Supabase Session-pooler URI with `?sslmode=require`.
    - `GROQ_API_KEY`, `OPENWEATHER_API_KEY`, `ARCGIS_API_KEY` — provider credentials.
+   - `OPEN_METEO_URL`, `OPEN_METEO_GEOCODING_URL` — point these at the Vercel proxy so Open-Meteo (soil/solar, recent history, rain/ET) is fetched from Vercel's IP instead of Render's. Render's shared datacenter IP is rate-limited (HTTP 429) by Open-Meteo's keyless free tier; `frontend/vercel.json` proxies `/openmeteo/*` and `/openmeteo-geocoding/*`. Set `OPEN_METEO_URL=https://<your-vercel-domain>/openmeteo/v1/forecast` and `OPEN_METEO_GEOCODING_URL=https://<your-vercel-domain>/openmeteo-geocoding/v1/search`. (Leave them unset to call Open-Meteo directly, which works from un-throttled IPs such as local development.)
    - Login is off by default, so no officer password is needed. To require one, set `AQUAPROOF_REQUIRE_LOGIN=1`, add `AQUAPROOF_OFFICER_PASSWORD_HASH` (from `cd backend && python -m app.officer_auth`), `AQUAPROOF_SESSION_SECRET`, `AQUAPROOF_SECURE_COOKIES=1`, and `CORS_ORIGINS=https://your-app.vercel.app` (write-origin allowlist).
    - WhatsApp (`WAHA_*`) only when a WAHA session is provisioned; leave `ASSISTANT_ENABLED` and `AQUAPROOF_BACKGROUND_WHATSAPP` at `0` until then.
 3. Deploy and note the service URL, e.g. `https://aquaproof-api.onrender.com`.
