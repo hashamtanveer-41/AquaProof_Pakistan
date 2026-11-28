@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Bell,
   Building2,
   Check,
@@ -106,6 +107,9 @@ export default function App() {
   const [large, setLarge] = useState(false);
   const [unlocked, setUnlocked] = useState(
     () => sessionStorage.getItem("aquaproof-demo-auth") === "1",
+  );
+  const [deployNote, setDeployNote] = useState(
+    () => sessionStorage.getItem("aquaproof-deploy-note") !== "dismissed",
   );
   const [loginUser, setLoginUser] = useState("");
   const [loginPass, setLoginPass] = useState("");
@@ -897,6 +901,35 @@ export default function App() {
           close={() => setRegistration(undefined)}
           save={saveRegistration}
         />
+      )}
+      {deployNote && (
+        <div className="deploy-note" role="dialog" aria-labelledby="deploy-note-title">
+          <div className="deploy-note-card">
+            <button
+              className="bare-button deploy-note-close"
+              onClick={() => {
+                sessionStorage.setItem("aquaproof-deploy-note", "dismissed");
+                setDeployNote(false);
+              }}
+              aria-label="Close note"
+            >
+              <X size={18} />
+            </button>
+            <span className="deploy-note-icon">
+              <AlertTriangle size={20} />
+            </span>
+            <h2 id="deploy-note-title">Before you start</h2>
+            <p>
+              On the <strong>deployed</strong> version, WhatsApp messaging and the Open-Meteo
+              weather API will not work. Render blocks Open-Meteo, and the WhatsApp gateway needs a
+              separate Render engine that costs about <strong>$25</strong>.
+            </p>
+            <p>
+              The software runs fully when you run it locally. If you want to test WhatsApp
+              compatibility, run the software locally.
+            </p>
+          </div>
+        </div>
       )}
       {toast && (
         <div className="toast" role="status">
