@@ -82,6 +82,17 @@ Never commit secrets. `.env` is git-ignored; set every secret in the Supabase/Re
 
 After the first backend boot the Supabase database holds the full schema; drawing and saving a field persists its boundary polygon, representative point and area via PostGIS, and crop, irrigation, weather-decision and WhatsApp records accumulate from there.
 
+### 4. WhatsApp — WAHA on Render (optional)
+
+WhatsApp needs a running WAHA gateway. `render.yaml` defines an `aquaproof-waha` service beside the API so it runs in the cloud. Requirements and steps:
+
+1. **Plan and disk (paid).** The default WEBJS engine runs a headless Chromium, so it needs roughly 1–2 GB RAM — more than Render's free/Starter tiers. Use a plan with enough memory (the Blueprint uses `standard`), and keep the attached disk at `/app/.sessions` so the pairing survives restarts. For a smaller footprint, set `WHATSAPP_DEFAULT_ENGINE=NOWEB` on the WAHA service (no browser, ~256 MB) — lighter, but a different engine than the app was primarily tested with.
+2. **Deploy both services** from the Blueprint. `WAHA_API_KEY` is generated once and shared with the API automatically; set `WAHA_DASHBOARD_PASSWORD` and the matching webhook secret: put the **same** random value in the API's `WAHA_WEBHOOK_SECRET` and the WAHA service's `WHATSAPP_HOOK_HMAC_KEY`.
+3. **Point the API at WAHA.** After the WAHA service gets its URL, set the API's `WAHA_BASE_URL` to it (e.g. `https://aquaproof-waha.onrender.com`). Confirm the WAHA service's `WHATSAPP_HOOK_URL` is your API URL + `/webhooks/waha`.
+4. **Pair the phone.** Open **Settings** in the dashboard and start pairing (the API fetches the QR from WAHA and shows it), or open the WAHA dashboard directly and scan the QR for the `default` session. Once the session is `WORKING`, the API sends and receives automatically (`ASSISTANT_ENABLED=1`, `AQUAPROOF_BACKGROUND_WHATSAPP=1`).
+
+If you would rather not run WAHA in the cloud, leave `WAHA_BASE_URL` unset: the dashboard, map, irrigation and assistant all work, and WhatsApp simply stays offline (it runs locally via Docker Compose, where WAHA is included).
+
 > Note: deployment platforms deploy from the branch you connect. This branch (`hasham/science-and-global-map`) carries the Vite frontend and these deploy files; the repository's `main` currently follows a separate Next.js migration. Connect Render and Vercel to this branch (or merge it first) to match the configuration above.
 
 ## Configuration
