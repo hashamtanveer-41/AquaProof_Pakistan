@@ -39,6 +39,13 @@ services:
       # --- Weather and maps ---
       - key: OPENWEATHER_API_KEY
         sync: false
+      # Open-Meteo via the Vercel proxy: Render's shared IP is rate-limited (HTTP 429) when it
+      # calls api.open-meteo.com directly, so fetch it from Vercel's IP instead. Update the domain
+      # if your Vercel site differs.
+      - key: OPEN_METEO_URL
+        value: https://aqua-proof-pakistan-td2s.vercel.app/openmeteo/v1/forecast
+      - key: OPEN_METEO_GEOCODING_URL
+        value: https://aqua-proof-pakistan-td2s.vercel.app/openmeteo-geocoding/v1/search
       - key: ARCGIS_API_KEY
         sync: false
       - key: ARCGIS_SERVER_BASEMAPS
