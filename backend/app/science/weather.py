@@ -144,14 +144,33 @@ def fresh_current(data):
             and -timedelta(minutes=10) <= now - timestamp(data["time"]) <= timedelta(hours=3))
 
 
-def cached(cache_key, loader, max_age=180):
+# Serve the last good reading for up to this long when the provider is temporarily unavailable
+# (e.g. Open-Meteo returns HTTP 429 because a shared cloud IP is rate-limited). Slightly older
+# weather is far better than an error card for every field feature.
+STALE_TTL = 6 * 3600
+
+
+def cached(cache_key, loader, max_age=180, stale_ttl=0):
     with _cache_lock:
         generation = _cache_generation
         entry = _cache.get(cache_key)
         if entry and monotonic() - entry[0] < max_age:
             _cache.move_to_end(cache_key)
             return deepcopy(entry[1])
-    result = loader()
+    try:
+        result = loader()
+    except (ProviderError, HTTPException):
+        # Provider throttled or unavailable: fall back to the last good reading within stale_ttl
+        # instead of failing the whole feature. The cached copy stays clean; only the return is marked.
+        with _cache_lock:
+            entry = _cache.get(cache_key)
+            if entry and stale_ttl and monotonic() - entry[0] < stale_ttl:
+                _cache.move_to_end(cache_key)
+                stale = deepcopy(entry[1])
+                if isinstance(stale, dict):
+                    stale.setdefault("stale", True)
+                return stale
+        raise
     with _cache_lock:
         if generation == _cache_generation:
             _cache[cache_key] = (monotonic(), deepcopy(result))
@@ -195,7 +214,8 @@ def forecast(location, *, refresh=False):
             "Forecast", backup.OPEN_METEO,
             lambda data: fresh_openweather_forecast(data) if data.get("interval_hours") == 3 else fresh_forecast(data),
         )
-    return load() if refresh else cached(("forecast", location, datetime.now(LOCAL_ZONE).date()), load)
+    return cached(("forecast", location, datetime.now(LOCAL_ZONE).date()), load,
+                  max_age=60 if refresh else 180, stale_ttl=STALE_TTL)
 
 
 def current(location, *, refresh=False):
@@ -205,7 +225,7 @@ def current(location, *, refresh=False):
             lambda: openweather.current(lat, lon), lambda: backup.current(lat, lon),
             "Current conditions", backup.OPEN_METEO, fresh_current,
         )
-    return load() if refresh else cached(("current", location), load)
+    return cached(("current", location), load, max_age=60 if refresh else 180, stale_ttl=STALE_TTL)
 
 
 def validated_weather(load, source, feature, usable):
@@ -227,9 +247,8 @@ def irrigation_forecast(location, *, refresh=False):
         return validated_weather(
             lambda: backup.forecast(*point), backup.OPEN_METEO, "Daily rainfall and reference ET", fresh_forecast,
         )
-    if refresh:
-        return load()
-    return cached(("irrigation", location, datetime.now(LOCAL_ZONE).date()), load)
+    return cached(("irrigation", location, datetime.now(LOCAL_ZONE).date()), load,
+                  max_age=60 if refresh else 180, stale_ttl=STALE_TTL)
 
 
 def recent(location):
@@ -237,7 +256,7 @@ def recent(location):
     return cached(("recent", lat, lon), lambda: validated_weather(
         lambda: backup.recent(lat, lon), backup.OPEN_METEO, "Modeled recent history",
         lambda data: any(row.get("temperature_c") is not None for row in data["hourly"]),
-    ))
+    ), stale_ttl=STALE_TTL)
 
 
 def history(lat, lon, start, end):
@@ -256,4 +275,4 @@ def agriculture(lat, lon, *, refresh=False):
                 for row in data["hourly"] for key, value in row.items()
             ),
         )
-    return load() if refresh else cached(("agriculture", lat, lon), load)
+    return cached(("agriculture", lat, lon), load, max_age=60 if refresh else 180, stale_ttl=STALE_TTL)

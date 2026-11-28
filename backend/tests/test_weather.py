@@ -119,30 +119,35 @@ class WeatherTest(TestCase):
         self.assertEqual(result["hourly"][0]["soil_moisture_0_1_pct"], 29)
         self.assertEqual(result["hourly"][0]["solar_w_m2"], 0)
 
-    def test_fresh_cache_expires_and_dual_failure_drops_previous_values(self):
+    def test_cache_expires_then_serves_last_good_until_stale(self):
         now = datetime.now(UTC).isoformat()
         with (
             patch.object(weather, "monotonic") as clock,
             patch.object(openweather, "current", side_effect=[
                 {"temperature_c": 18, "time": now}, {"temperature_c": 19, "time": now},
                 ProviderError("OpenWeather /weather: HTTP 503", 503),
+                ProviderError("OpenWeather /weather: HTTP 503", 503),
             ]) as primary,
             patch.object(weather.backup, "current", side_effect=httpx.ConnectError("offline")) as fallback,
         ):
             clock.return_value = 10
             first = weather.current("31.52,74.36")
-            self.assertEqual(weather.current("31.52,74.36")["temperature_c"], 18)
+            self.assertEqual(weather.current("31.52,74.36")["temperature_c"], 18)  # cache hit
             clock.return_value = 210
-            second = weather.current("31.52,74.36")
+            second = weather.current("31.52,74.36")  # cache expired, fresh fetch (19)
             clock.return_value = 410
-            with self.assertRaises(HTTPException) as failure:
+            stale = weather.current("31.52,74.36")  # both providers fail -> serve last good
+            clock.return_value = 210 + weather.STALE_TTL + 100
+            with self.assertRaises(HTTPException) as failure:  # last good is now too old
                 weather.current("31.52,74.36")
         self.assertEqual(first["temperature_c"], 18)
         self.assertEqual(second["temperature_c"], 19)
         self.assertEqual(second["source"], "OpenWeather")
         self.assertIn("retrieved_at", second)
-        self.assertEqual(primary.call_count, 3)
-        fallback.assert_called_once_with(31.52, 74.36)
+        self.assertEqual(stale["temperature_c"], 19)
+        self.assertTrue(stale["stale"])
+        self.assertEqual(primary.call_count, 4)
+        self.assertEqual(fallback.call_count, 2)
         self.assertEqual(failure.exception.status_code, 502)
         self.assertIn("both weather providers", failure.exception.detail)
 
