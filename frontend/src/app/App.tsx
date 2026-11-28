@@ -15,7 +15,6 @@ import {
   MapPin,
   Menu,
   MessagesSquare,
-  PanelLeftClose,
   RefreshCw,
   Search,
   Settings,
@@ -113,6 +112,9 @@ export default function App() {
   const [loginError, setLoginError] = useState("");
   const timeout = useRef<number>(undefined);
   const search = useRef<HTMLInputElement>(null);
+  const sidebar = useRef<HTMLDivElement>(null);
+  const navigationToggle = useRef<HTMLButtonElement>(null);
+  const navigationClose = useRef<HTMLButtonElement>(null);
   const field = fields.find((f) => f.id === fieldId);
   const farmer = farmers.find((f) => f.id === farmerId);
   const visibleFields = fields.filter((f) => !region || f.region === region);
@@ -172,6 +174,41 @@ export default function App() {
       window.clearTimeout(timeout.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!mobile) return;
+    const narrow = window.matchMedia("(max-width: 940px)");
+    const closeOnResize = () => {
+      if (!narrow.matches) setMobile(false);
+    };
+    const handleNavigationKeys = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobile(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const buttons = sidebar.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+      const first = buttons?.[0];
+      const last = buttons?.[buttons.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    navigationClose.current?.focus();
+    sidebar.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+    narrow.addEventListener("change", closeOnResize);
+    document.addEventListener("keydown", handleNavigationKeys);
+    return () => {
+      narrow.removeEventListener("change", closeOnResize);
+      document.removeEventListener("keydown", handleNavigationKeys);
+      if (narrow.matches) navigationToggle.current?.focus();
+    };
+  }, [mobile]);
+
   const notify = (message: string) => {
     setToast(message);
     window.clearTimeout(timeout.current);
@@ -378,20 +415,43 @@ export default function App() {
     <div className={`app ${large ? "large-text" : ""}`} dir={rtl ? "rtl" : "ltr"}>
       {mobile && (
         <button
+          type="button"
           className="sidebar-overlay"
           onClick={() => setMobile(false)}
           aria-label="Close navigation"
+          tabIndex={-1}
         />
       )}
-      <aside className={`sidebar ${mobile ? "is-open" : ""}`}>
-        <button
-          className="brand-button"
-          aria-label="AquaProof Pakistan Farm Map"
-          onClick={() => go("map")}
-        >
-          <Brand />
-        </button>
-        <div className="sidebar-nav">
+      <div
+        ref={sidebar}
+        id="workspace-navigation"
+        className={`sidebar ${mobile ? "is-open" : ""}`}
+        role={mobile ? "dialog" : "complementary"}
+        aria-modal={mobile || undefined}
+        aria-label="Workspace navigation"
+      >
+        <div className="sidebar-heading">
+          <button
+            type="button"
+            className="brand-button"
+            aria-label="AquaProof Pakistan Farm Map"
+            onClick={() => go("map")}
+          >
+            <Brand />
+          </button>
+          {mobile && (
+            <button
+              type="button"
+              ref={navigationClose}
+              className="sidebar-close"
+              aria-label="Close workspace navigation"
+              onClick={() => setMobile(false)}
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <nav className="sidebar-nav" aria-label="Workspace sections">
           {navigation.map((group) => (
             <div className="nav-group" key={group.title}>
               <div className="nav-caption">{group.title}</div>
@@ -399,23 +459,23 @@ export default function App() {
                 const active = page === item.id || (page === "profile" && item.id === "registry");
                 return (
                   <button
+                    type="button"
                     className={`nav-item ${active ? "active" : ""}`}
                     aria-current={active ? "page" : undefined}
                     key={item.id}
                     onClick={() => go(item.id)}
                   >
-                    <item.icon size={18} strokeWidth={1.7} />
+                    <item.icon size={18} strokeWidth={1.7} aria-hidden="true" />
                     <span>{item.label}</span>
-                    {active && <i />}
                   </button>
                 );
               })}
             </div>
           ))}
-        </div>
+        </nav>
         <div className="sidebar-bottom">
-          <button className="nav-item support" onClick={() => go("settings")}>
-            <CircleHelp size={18} />
+          <button type="button" className="nav-item support" onClick={() => go("settings")}>
+            <CircleHelp size={18} aria-hidden="true" />
             <span>Help & Support</span>
           </button>
           <div className="department">
@@ -428,16 +488,23 @@ export default function App() {
             </div>
           </div>
         </div>
-      </aside>
-      <div className="app-main">
+      </div>
+      <div className="app-main" inert={mobile}>
         <header className="topbar">
           <div className="crumb">
             <button
+              type="button"
+              ref={navigationToggle}
               className="bare-button mobile-menu"
-              onClick={() => setMobile(!mobile)}
+              onClick={() => {
+                setMenu("");
+                setMobile(true);
+              }}
               aria-label="Toggle navigation"
+              aria-expanded={mobile}
+              aria-controls="workspace-navigation"
             >
-              {mobile ? <PanelLeftClose size={22} /> : <Menu size={22} />}
+              <Menu size={22} aria-hidden="true" />
             </button>
             <span>Workspace</span>
             <ChevronRight size={14} />
